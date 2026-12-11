@@ -1,0 +1,19 @@
+# The counter, built for the engine's sBPF target and run by the engine as a
+# representative runs it. Apart from the contract's own package, so its build
+# does not fetch the engine.
+[package]
+name = "keeta-counter-tests"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dev-dependencies]
+keetanetwork-contract-engine = { git = "https://github.com/KeetaNetwork/node-rs", rev = "0869f748b2a05bcf8f59876279ea19095f608275" }
+keetanetwork-account = { git = "https://github.com/KeetaNetwork/node-rs", rev = "0869f748b2a05bcf8f59876279ea19095f608275" }
+keetanetwork-block = { git = "https://github.com/KeetaNetwork/node-rs", rev = "0869f748b2a05bcf8f59876279ea19095f608275", features = ["std", "rasn", "testing"] }
+borsh = "1"
+# Built for the host too: the tests use the contract's instruction type and account id.
+keeta-counter = { path = "../contracts/keeta-counter" }

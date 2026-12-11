@@ -1,0 +1,23 @@
+[package]
+name = "keeta-counter"
+description = "A counter anyone can add one to"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# borsh's `std` would bring Rust's formatting code into the contract (see keetanetwork-contract-std).
+borsh = { version = "1", default-features = false, features = ["derive"] }
+# The contract SDK, at a commit of the public node-rs repository.
+keetanetwork-contract-std = { git = "https://github.com/KeetaNetwork/node-rs", rev = "0869f748b2a05bcf8f59876279ea19095f608275", features = ["borsh"] }
+
+# Off-chain, borsh's schemas, for `contract_interface`. On-chain builds do not change.
+[target.'cfg(not(target_os = "solana"))'.dependencies]
+borsh = { version = "1", features = ["derive", "unstable__schema"] }
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
