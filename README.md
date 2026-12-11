@@ -12,3 +12,9 @@ Each example can then be run, for example as `make client/accounts-parse-metadat
 ### C# examples
 
 A C# port of selected anchor examples lives in [`csharp/`](csharp/). See [`csharp/README.md`](csharp/README.md) for setup and usage.
+
+### Smart contract examples
+
+Each runs on the Keeta test network, and has its own README and Makefile:
+
+- [`contract-counter/`](contract-counter/): a counter that anyone can add one to. Build a contract reproducibly, test it on the contract engine, deploy it, call it and read its state.

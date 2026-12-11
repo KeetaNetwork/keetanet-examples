@@ -1,0 +1,13 @@
+# The counter: the smallest useful contract, built for the contract engine's
+# sBPF target (`make contract` builds it in the pinned build image instead).
+#
+#     cargo build-sbf --arch v3 --manifest-path keeta-counter/Cargo.toml
+[workspace]
+resolver = "2"
+members = ["keeta-counter"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+overflow-checks = true
