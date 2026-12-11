@@ -1,0 +1,23 @@
+# The pet and the shop it buys its food from.
+#
+# Built for the contract engine's sBPF target with the platform tools
+# (`make contract` builds them in the pinned build image instead). Each
+# contract on its own: the pet depends on the shop with `no-entrypoint` (to
+# call it), and a build of the whole workspace unifies features, leaving the
+# shop without its entrypoint.
+#
+#     cargo build-sbf --arch v3 --manifest-path keeta-pet-shop/Cargo.toml
+#     cargo build-sbf --arch v3 --manifest-path keeta-pet/Cargo.toml
+[workspace]
+resolver = "2"
+members = ["keeta-pet", "keeta-pet-shop"]
+
+[workspace.dependencies]
+# The contract SDK, at a commit of the public node-rs repository.
+keetanetwork-contract-std = { git = "https://github.com/KeetaNetwork/node-rs", rev = "0869f748b2a05bcf8f59876279ea19095f608275", features = ["borsh"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+overflow-checks = true

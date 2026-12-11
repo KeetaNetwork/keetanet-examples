@@ -18,3 +18,4 @@ A C# port of selected anchor examples lives in [`csharp/`](csharp/). See [`cshar
 Each runs on the Keeta test network, and has its own README and Makefile:
 
 - [`contract-counter/`](contract-counter/): a counter that anyone can add one to. Build a contract reproducibly, test it on the contract engine, deploy it, call it and read its state.
+- [`keeta-pet/`](keeta-pet/): a virtual pet game. A dApp signs contract calls through Keeta Wallet; pets level up, train their skills and compete on a scoreboard, and buy their meals from a second contract with a permissioned token.
