@@ -61,7 +61,7 @@ async function main() {
 		// Token we want to send
 		from: userClient.baseToken.publicKeyString.get(),
 		// Token we want to receive
-		to: 'USD',
+		to: '$USDC',
 		// Amount to exchange. Token is determined from `affinity`
 		amount: BigInt(1 * 10 ** baseTokenDecimals), // 1 KTA
 		// Direction of the exchange and what the amount should apply too
@@ -79,10 +79,17 @@ async function main() {
 	}
 	const quote = fxQuoteProvider.quote;
 
-	// Get final balances to compare after swap
+	// Get initial balances to compare after swap
 	const initialBalances = await userClient.allBalances();
 
-	await fxQuoteProvider.createExchange();
+	/**
+	 * Create the exchange from the quote.
+	 * With affinity 'from' the provider sets the amount received, so the client requires
+	 * `minReceive`: the least of the `to` token we accept.  Here that is the quoted amount.
+	 */
+	await fxQuoteProvider.createExchange(undefined, {
+		limits: { minReceive: BigInt(quote.convertedAmount) }
+	});
 
 	// Get final balances to compare after swap
 	const finalBalances = await userClient.allBalances();
