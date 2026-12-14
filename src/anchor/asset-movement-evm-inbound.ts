@@ -25,7 +25,7 @@ const network = 'test';
  * USDC Contract: 0x036CbD53842c5426634e7929541eC2318f3dCF7e
  */
 const BASE_SEPOLIA_CHAIN_ID = 84532n;
-const KEETA_USDC_ASSET = 'keeta_apna75yhhvnv4ei7ape55hndk4yepno7a7i2mhtiwahiygixjcnmvswxhnmnk';
+const KEETA_USDC_ASSET = 'keeta_aosjk5tgpgxr3qazd2abxyhj4srqua5c3xgz4lmgxuyrrwzryiqng4vacgwai';
 
 async function main() {
 	console.log('Keeta Asset Movement Example: Base Sepolia USDC => Keeta');
@@ -74,8 +74,8 @@ async function main() {
 		throw(new Error('No Asset Movement providers found. This example requires an Asset Movement anchor to be configured.'));
 	}
 
-	// Use the DEV2 provider which does not require KYC
-	const provider = providers.find((p) => p.providerID.toString() === 'DEV2');
+	// Use the Keeta EVM anchor, which does not require KYC
+	const provider = providers.find((p) => p.providerID.toString() === 'evm-anchor');
 	if (!provider) {
 		throw(new Error('Provider is undefined'));
 	}

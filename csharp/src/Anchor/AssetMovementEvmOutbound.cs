@@ -99,7 +99,7 @@ public sealed class AssetMovementEvmOutboundExample : IKeetaExample
 				"No Asset Movement providers found for Keeta => Base Sepolia. Please ensure an Asset Movement anchor is configured to support this transfer.");
 		}
 
-		AssetProvider? provider = providers.FirstOrDefault(p => p.Id == Constants.Dev2ProviderId);
+		AssetProvider? provider = providers.FirstOrDefault(p => p.Id == Constants.EvmAnchorProviderId);
 		if (provider is null)
 		{
 			throw new InvalidOperationException("Provider is undefined");
