@@ -7,7 +7,7 @@
 
 import * as KeetaAnchor from '@keetanetwork/anchor';
 import { Errors, type RecipientResolved } from '@keetanetwork/anchor/services/asset-movement/common.js';
-import { debugPrintableObject as DPO, formatDecimals, getFaucetTokens, getTokenDecimals, promptUser } from '../helper.js';
+import { debugPrintableObject as DPO, formatDecimals, getFaucetTokens, getTokenDecimals, parseAmount, promptUser } from '../helper.js';
 import * as util from 'util';
 
 const Account = KeetaAnchor.KeetaNet.lib.Account;
@@ -55,12 +55,11 @@ async function main() {
 	}
 
 	const amountInput = await promptUser(`How much USD do you want to withdraw? (max ${formatDecimals(currentBalance, usdDecimals)}): `);
-	const amountInUsd = parseFloat(amountInput);
-	if (isNaN(amountInUsd) || amountInUsd <= 0) {
+	const amountToWithdraw = parseAmount(amountInput, usdDecimals);
+	if (amountToWithdraw <= 0n) {
 		throw(new Error('Invalid amount. Enter a positive number.'));
 	}
 
-	const amountToWithdraw = BigInt(Math.floor(amountInUsd * (10 ** usdDecimals)));
 	if (amountToWithdraw > currentBalance) {
 		throw(new Error(`Insufficient balance. You only have ${formatDecimals(currentBalance, usdDecimals)} USD`));
 	}
