@@ -3,7 +3,8 @@
 A virtual pet run by Keeta smart contracts. It shows a dApp calling sBPF contracts through Keeta Wallet, on the Keeta
 test network, whose representatives run the contracts and vote on what they did. You adopt a pet, feed it, play with it and train its
 skills. It earns experience and levels up, and every pet on the contract is ranked on a scoreboard. Its fullness and
-happiness fall with time, and a pet left starving for two hours runs away.
+happiness fall with time, and a pet left starving for a day runs away. A pet earns at most 180 experience a day, so it
+takes about a year to reach the top level, and a player who checks in once a day keeps up with one who never stops.
 
 Meals come from a shop, a second contract: they cost 1.50 WUSD, a test stablecoin. When you feed your pet, the pet contract pays the shop contract and calls it to buy the
 meal, in the same atomic call. The network charges KTA: the representatives' fees for every vote (the sequencer pays
@@ -16,8 +17,8 @@ For a smaller start, [`contract-counter`](../contract-counter) deploys and calls
 
 ## The game
 
-**Care.** Fullness and happiness run from 0 to 100. Fullness falls by about 1.7 a minute (empty an hour after a full
-meal), happiness by half that.
+**Care.** Fullness and happiness run from 0 to 100. Each falls by 1 every 2,000 seconds, about 43 a day: a full pet is
+empty after two and a third days, and a night's sleep costs it about 14. A pet at zero fullness for a day runs away.
 
 | Action | Effect | Experience |
 | --- | --- | --- |
@@ -25,11 +26,15 @@ meal), happiness by half that.
 | Play | +25 happiness, -5 fullness. Refused below 10 fullness. | 20 |
 | Train | One skill: strength, agility or smarts. See below. | 30 |
 
+**Experience allowance.** A pet earns at most 180 experience a day. Its allowance refills a point every 8 minutes and
+holds up to two days (360), so a day away loses nothing; a new pet starts with one day's. Meals and games past the
+allowance still feed and cheer the pet but earn nothing, and training waits until the allowance holds a session's 30.
+
 **Levels.** Level `n` needs `25 × n × (n - 1)` experience: 50 for level 2, 150 for level 3, 300 for level 4, up to level
-50. A pet that levels up gains 20 happiness.
+50 (61,250), about 340 days of a full allowance. A pet that levels up gains 20 happiness.
 
 **Skills.** A training session raises one skill by 1, or by 2 when the pet is happy (fullness and happiness both at 70
-or more). Each skill is capped at 5 points per level, up to 100, so a pet must level up to keep training. A session
+or more). Each skill is capped at 5 points per level, up to 250 at level 50, so a pet must level up to keep training. A session
 costs the pet 8 fullness and 6 happiness, and it needs 20 of each to train. After a session the pet rests for a minute.
 
 **Scoreboard.** The dApp reads every pet from the contract with its `Pets` view and ranks them by level, by any one

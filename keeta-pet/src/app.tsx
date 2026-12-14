@@ -31,9 +31,13 @@ import {
 
 const KTA_DECIMALS = 18;
 const MAX_STAT = 100_000;
-// The contract's training rules (contracts/keeta-pet): what a pet needs to train.
+// The contract's rules (contracts/keeta-pet): what a pet needs to train, and how its experience allowance refills.
 const TRAIN_MIN_FULLNESS = 20_000;
 const TRAIN_MIN_HAPPINESS = 20_000;
+const TRAIN_XP = 30;
+const XP_PER_DAY = 180;
+const SECONDS_PER_XP = 24 * 60 * 60 / XP_PER_DAY;
+const XP_ALLOWANCE_MAX = 2 * XP_PER_DAY;
 
 function formatAtomic(atomic: string, decimalPlaces = KTA_DECIMALS, maxFraction = 6): string {
 	const digits = atomic.replace(/^-/u, '').padStart(decimalPlaces + 1, '0');
@@ -285,11 +289,17 @@ function Adopt({ ranAway }: { ranAway?: PetView }) {
 	</div>);
 }
 
+// The experience the pet may still earn, as of now: the view's figure is as of when it was read.
+function allowance(view: PetView): number {
+	const refillingFrom = view.xp_allowance_full_at - XP_ALLOWANCE_MAX * SECONDS_PER_XP;
+	return(Math.max(0, Math.min(XP_ALLOWANCE_MAX, Math.floor((now.value - refillingFrom) / SECONDS_PER_XP))));
+}
+
 // Why the pet cannot train now, if it cannot; the contract refuses the same.
 function trainingBlocked(view: PetView): string | undefined {
 	const wait = view.train_ready_at - now.value;
 	if (wait > 0) {
-		return(`Resting: it can train again in ${wait}s.`);
+		return(allowance(view) < TRAIN_XP ? `It has earned all the experience it can for now: it can train again in ${age(wait)}.` : `Resting: it can train again in ${age(wait)}.`);
 	}
 	if (view.fullness < TRAIN_MIN_FULLNESS) {
 		return('Too hungry to train: feed it first.');
@@ -368,7 +378,11 @@ function PetHome({ view }: { view: PetView }) {
 				Play
 			</Button>
 		</div>
-		<Muted small>A meal earns 10 XP (nothing when it is already full), a game 20 and a training session 30.</Muted>
+		<Muted small>
+			A meal earns 10 XP (nothing when it is already full), a game 20 and a training session 30, up to {XP_PER_DAY} XP a
+			day: the allowance refills all the time and holds two days, so checking in once a day is enough.
+			{' '}{view.name} can earn {allowance(view)} XP now{view.xp_allowance_full_at > now.value ? `, and its allowance is full in ${age(view.xp_allowance_full_at - now.value)}` : ', its allowance is full'}.
+		</Muted>
 		{!canPay && <Muted>
 			Meals are paid in WUSD, a test stablecoin. Use "Get WUSD" to receive some.
 		</Muted>}

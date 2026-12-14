@@ -10,6 +10,11 @@
 //! away, and its owner can adopt another.
 //!
 //! Caring for a pet earns it experience, and experience raises its level.
+//! A pet earns at most `XP_PER_DAY` experience a day: its allowance refills
+//! a point every `SECONDS_PER_XP` seconds and holds up to two days, so a
+//! player who checks in once a day progresses as fast as one who never
+//! stops. Past the allowance, meals and games still care for the pet but
+//! earn nothing, and training waits.
 //! A pet trains one of its skills (strength, agility, smarts) at a time,
 //! once every `TRAIN_COOLDOWN` seconds, and only while fed and in good
 //! spirits; a skill grows up to `SKILL_PER_LEVEL` points for every level,
@@ -40,10 +45,9 @@ use keetanetwork_contract_std::{
 
 /// Stats are kept in thousandths so decay stays exact in integers.
 pub const MAX_STAT: u64 = 100_000;
-/// Fullness lost per second: empty about an hour after a full meal.
-pub const HUNGER_PER_SECOND: u64 = 28;
-/// Happiness lost per second: bored about two hours after playing.
-pub const BOREDOM_PER_SECOND: u64 = 14;
+/// Fullness and happiness each fall by one every `DECAY_SECONDS`: from full
+/// to empty in about two and a third days, a seventh of it in a night's sleep.
+pub const DECAY_SECONDS: u64 = 2;
 pub const MEAL: u64 = 30_000;
 /// Feeding above this makes the pet overfed and grumpy.
 pub const OVERFED_ABOVE: u64 = 90_000;
@@ -52,7 +56,8 @@ pub const PLAY: u64 = 25_000;
 pub const PLAY_HUNGER: u64 = 5_000;
 /// Too hungry to play below this.
 pub const PLAY_MIN_FULLNESS: u64 = 10_000;
-pub const RUN_AWAY_AFTER: u64 = 2 * 60 * 60;
+/// Seconds at zero fullness before a pet runs away: about three days after its last full meal.
+pub const RUN_AWAY_AFTER: u64 = 24 * 60 * 60;
 pub const MAX_NAME: usize = 24;
 
 /// Experience for a meal (none when the pet was already overfed), a game and
@@ -67,6 +72,14 @@ pub const LEVEL_XP: u64 = 25;
 /// Happiness a pet gains when it levels up.
 pub const LEVEL_UP_JOY: u64 = 20_000;
 
+/// The most experience a pet earns in a day: level `MAX_LEVEL` takes about
+/// 340 days. The allowance refills a point every `SECONDS_PER_XP` seconds.
+pub const XP_PER_DAY: u64 = 180;
+pub const SECONDS_PER_XP: u64 = 24 * 60 * 60 / XP_PER_DAY;
+/// The allowance holds up to two days of experience, so a day away loses
+/// nothing; a new pet starts with one day's.
+pub const XP_ALLOWANCE_MAX: u64 = 2 * XP_PER_DAY;
+
 /// Seconds between training sessions.
 pub const TRAIN_COOLDOWN: u64 = 60;
 /// Too hungry, or too bored, to train below these.
@@ -77,7 +90,7 @@ pub const TRAIN_HUNGER: u64 = 8_000;
 pub const TRAIN_FATIGUE: u64 = 6_000;
 /// A skill's cap is this many points per level, up to `MAX_SKILL`.
 pub const SKILL_PER_LEVEL: u16 = 5;
-pub const MAX_SKILL: u16 = 100;
+pub const MAX_SKILL: u16 = 250;
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, Debug, PartialEq)]
 #[cfg_attr(not(target_os = "solana"), derive(borsh::BorshSchema))]
@@ -140,6 +153,9 @@ pub struct Pet {
 	pub trainings: u64,
 	/// When the pet last trained, in seconds (0 if it never has)
 	pub last_trained: u64,
+	/// The experience allowance is what has refilled since this time, up to
+	/// `XP_ALLOWANCE_MAX`; earning experience moves it forward
+	pub allowance_from: u64,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -177,8 +193,13 @@ pub struct PetView {
 	/// How far each skill can grow at this level
 	pub skill_cap: u16,
 	pub trainings: u64,
-	/// When the pet may train next, in seconds
+	/// When the pet may train next, in seconds: rested, with the allowance
+	/// for a session
 	pub train_ready_at: u64,
+	/// The experience the pet may still earn, and when its allowance is full
+	/// (in the past when it is)
+	pub xp_allowance: u64,
+	pub xp_allowance_full_at: u64,
 }
 
 #[derive(BorshSerialize, BorshDeserialize, Debug)]
@@ -234,6 +255,16 @@ pub fn skill_cap(level: u32) -> u16 {
 	cap.min(u32::from(MAX_SKILL)) as u16
 }
 
+/// The experience `pet` may still earn at `now`.
+pub fn xp_allowance(pet: &Pet, now: u64) -> u64 {
+	(now.saturating_sub(pet.allowance_from) / SECONDS_PER_XP).min(XP_ALLOWANCE_MAX)
+}
+
+/// When `pet`'s allowance holds `xp` (in the past if it already does).
+fn allowance_holds_at(pet: &Pet, xp: u64) -> u64 {
+	pet.allowance_from + xp.min(XP_ALLOWANCE_MAX) * SECONDS_PER_XP
+}
+
 entrypoint!(process);
 
 fn process(ctx: &mut Context) -> ContractResult {
@@ -282,6 +313,7 @@ fn process(ctx: &mut Context) -> ContractResult {
 				skills: Skills::default(),
 				trainings: 0,
 				last_trained: 0,
+				allowance_from: now.saturating_sub(XP_PER_DAY * SECONDS_PER_XP),
 			};
 			account.store(&pet)?;
 			attribute("action", "adopt");
@@ -308,12 +340,13 @@ fn process(ctx: &mut Context) -> ContractResult {
 				pet.happiness = pet.happiness.saturating_sub(OVERFED_PENALTY);
 			}
 			pet.meals += 1;
-			let leveled_up = gain_xp(&mut pet, if overfed { 0 } else { FEED_XP });
+			let (earned, leveled_up) = gain_xp(&mut pet, if overfed { 0 } else { FEED_XP }, now);
 			account.store(&pet)?;
 			attribute("action", "feed");
 			attribute("paid", receipt.paid);
 			attribute("overfed", overfed);
 			attribute("fullness", pet.fullness);
+			attribute("xp", earned);
 			attribute("level_up", leveled_up);
 		}
 		Instruction::Play => {
@@ -324,18 +357,28 @@ fn process(ctx: &mut Context) -> ContractResult {
 			pet.happiness = (pet.happiness + PLAY).min(MAX_STAT);
 			pet.fullness -= PLAY_HUNGER;
 			pet.plays += 1;
-			let leveled_up = gain_xp(&mut pet, PLAY_XP);
+			let (earned, leveled_up) = gain_xp(&mut pet, PLAY_XP, now);
 			account.store(&pet)?;
 			attribute("action", "play");
 			attribute("happiness", pet.happiness);
+			attribute("xp", earned);
 			attribute("level_up", leveled_up);
 		}
 		Instruction::Train { skill } => {
 			ctx.no_funds()?;
 			let account = ctx.own_account(1, &pet_id(&caller))?;
 			let mut pet = living_pet(account.load()?, now)?;
-			let ready_at = train_ready_at(&pet);
-			ensure!(now >= ready_at, "your pet is resting; it can train again in ", ready_at - now, " seconds");
+			let rested_at = rested_at(&pet);
+			ensure!(now >= rested_at, "your pet is resting; it can train again in ", rested_at - now, " seconds");
+			let allowance_at = allowance_holds_at(&pet, TRAIN_XP);
+			if now < allowance_at {
+				let minutes = (allowance_at - now).div_ceil(60);
+				bail!(
+					"your pet has earned all the experience it can for now; it can train again in ",
+					minutes,
+					if minutes == 1 { " minute" } else { " minutes" }
+				);
+			}
 			ensure!(pet.fullness >= TRAIN_MIN_FULLNESS, "your pet is too hungry to train");
 			ensure!(pet.happiness >= TRAIN_MIN_HAPPINESS, "your pet is too bored to train; play with it first");
 			let level = level_for_xp(pet.xp);
@@ -349,7 +392,7 @@ fn process(ctx: &mut Context) -> ContractResult {
 			pet.happiness -= TRAIN_FATIGUE;
 			pet.trainings += 1;
 			pet.last_trained = now;
-			let leveled_up = gain_xp(&mut pet, TRAIN_XP);
+			let (_, leveled_up) = gain_xp(&mut pet, TRAIN_XP, now);
 			account.store(&pet)?;
 			attribute("action", "train");
 			attribute("skill", skill.name());
@@ -379,24 +422,35 @@ fn process(ctx: &mut Context) -> ContractResult {
 	Ok(())
 }
 
-/// Add experience; a pet that reaches a new level cheers up. Whether it did.
-fn gain_xp(pet: &mut Pet, xp: u64) -> bool {
+/// Add as much of `xp` as the allowance holds; a pet that reaches a new level
+/// cheers up. What it earned, and whether it leveled up.
+fn gain_xp(pet: &mut Pet, xp: u64, now: u64) -> (u64, bool) {
+	let earned = xp.min(xp_allowance(pet, now));
+	// From a full allowance, refilling starts now: what it could not hold is gone.
+	let refilling_from = pet
+		.allowance_from
+		.max(now.saturating_sub(XP_ALLOWANCE_MAX * SECONDS_PER_XP));
+	pet.allowance_from = refilling_from + earned * SECONDS_PER_XP;
 	let before = level_for_xp(pet.xp);
-	pet.xp = pet.xp.saturating_add(xp);
+	pet.xp = pet.xp.saturating_add(earned);
 	let leveled_up = level_for_xp(pet.xp) > before;
 	if leveled_up {
 		pet.happiness = (pet.happiness + LEVEL_UP_JOY).min(MAX_STAT);
 	}
-	leveled_up
+	(earned, leveled_up)
 }
 
 /// A pet that never trained may train at once.
-fn train_ready_at(pet: &Pet) -> u64 {
+fn rested_at(pet: &Pet) -> u64 {
 	if pet.trainings == 0 {
 		0
 	} else {
 		pet.last_trained + TRAIN_COOLDOWN
 	}
+}
+
+fn train_ready_at(pet: &Pet) -> u64 {
+	rested_at(pet).max(allowance_holds_at(pet, TRAIN_XP))
 }
 
 /// The pet with decay applied up to `now`, unless it ran away.
@@ -406,17 +460,18 @@ fn living_pet(pet: Option<Pet>, now: u64) -> ContractResult<Pet> {
 	};
 	ensure!(view(&pet, now).mood != Mood::RanAway, "your pet ran away; adopt a new one");
 	let (fullness, happiness) = decayed(&pet, now);
-	Ok(Pet { updated: now.max(pet.updated), fullness, happiness, ..pet })
+	// Forward by whole steps only, so the part of a step already under way still counts.
+	let updated = pet.updated + decay_steps(&pet, now) * DECAY_SECONDS;
+	Ok(Pet { updated, fullness, happiness, ..pet })
+}
+
+fn decay_steps(pet: &Pet, now: u64) -> u64 {
+	now.saturating_sub(pet.updated) / DECAY_SECONDS
 }
 
 fn decayed(pet: &Pet, now: u64) -> (u64, u64) {
-	let elapsed = now.saturating_sub(pet.updated);
-	(
-		pet.fullness
-			.saturating_sub(elapsed.saturating_mul(HUNGER_PER_SECOND)),
-		pet.happiness
-			.saturating_sub(elapsed.saturating_mul(BOREDOM_PER_SECOND)),
-	)
+	let steps = decay_steps(pet, now);
+	(pet.fullness.saturating_sub(steps), pet.happiness.saturating_sub(steps))
 }
 
 /// The mood of a pet that has not run away.
@@ -436,7 +491,7 @@ fn mood_of(fullness: u64, happiness: u64) -> Mood {
 
 pub fn view(pet: &Pet, now: u64) -> PetView {
 	let (fullness, happiness) = decayed(pet, now);
-	let empty_at = pet.updated + pet.fullness.div_ceil(HUNGER_PER_SECOND);
+	let empty_at = pet.updated + pet.fullness * DECAY_SECONDS;
 	let mood = if fullness == 0 && now.saturating_sub(empty_at) >= RUN_AWAY_AFTER {
 		Mood::RanAway
 	} else {
@@ -461,6 +516,8 @@ pub fn view(pet: &Pet, now: u64) -> PetView {
 		skill_cap: skill_cap(level),
 		trainings: pet.trainings,
 		train_ready_at: train_ready_at(pet),
+		xp_allowance: xp_allowance(pet, now),
+		xp_allowance_full_at: allowance_holds_at(pet, XP_ALLOWANCE_MAX),
 	}
 }
 
@@ -500,17 +557,19 @@ mod tests {
 	fn a_skill_grows_with_the_level_up_to_its_maximum() {
 		assert_eq!(skill_cap(1), 5);
 		assert_eq!(skill_cap(2), 10);
-		assert_eq!(skill_cap(20), MAX_SKILL);
+		assert_eq!(skill_cap(20), 100);
 		assert_eq!(skill_cap(MAX_LEVEL), MAX_SKILL);
 	}
 
-	#[test]
-	fn the_view_shows_the_level_and_when_the_pet_may_train() {
-		let pet = Pet {
+	const DAY: u64 = 24 * 60 * 60;
+	const NOW: u64 = 1_767_225_600;
+
+	fn pet(allowance_from: u64) -> Pet {
+		Pet {
 			owner: Address([1; 34]),
 			name: "Pixel".into(),
-			born: 1_000,
-			updated: 1_000,
+			born: NOW,
+			updated: NOW,
 			fullness: MAX_STAT,
 			happiness: MAX_STAT,
 			meals: 0,
@@ -518,12 +577,62 @@ mod tests {
 			xp: 160,
 			skills: Skills { strength: 3, agility: 0, smarts: 1 },
 			trainings: 4,
-			last_trained: 1_000,
-		};
-		let shown = view(&pet, 1_010);
+			last_trained: NOW,
+			allowance_from,
+		}
+	}
+
+	#[test]
+	fn the_view_shows_the_level_and_when_the_pet_may_train() {
+		let pet = pet(NOW - DAY);
+		let shown = view(&pet, NOW + 10);
 		assert_eq!((shown.level, shown.level_xp, shown.next_level_xp), (3, 150, 300));
 		assert_eq!(shown.skill_cap, 15);
-		assert_eq!(shown.train_ready_at, 1_000 + TRAIN_COOLDOWN);
-		assert_eq!(view(&Pet { trainings: 0, last_trained: 0, ..pet }, 1_010).train_ready_at, 0);
+		assert_eq!(shown.train_ready_at, NOW + TRAIN_COOLDOWN);
+		assert_eq!((shown.xp_allowance, shown.xp_allowance_full_at), (XP_PER_DAY, NOW + DAY));
+		assert!(view(&Pet { trainings: 0, last_trained: 0, ..pet.clone() }, NOW + 10).train_ready_at <= NOW + 10);
+		// With the allowance spent, training waits for it to hold a session's experience.
+		let spent = view(&Pet { allowance_from: NOW, ..pet }, NOW + 10);
+		assert_eq!((spent.xp_allowance, spent.train_ready_at), (0, NOW + TRAIN_XP * SECONDS_PER_XP));
+	}
+
+	#[test]
+	fn the_allowance_refills_a_days_experience_a_day_and_holds_two() {
+		let mut pet = pet(NOW);
+		assert_eq!(xp_allowance(&pet, NOW), 0);
+		assert_eq!(xp_allowance(&pet, NOW + DAY / 2), XP_PER_DAY / 2);
+		assert_eq!(xp_allowance(&pet, NOW + DAY), XP_PER_DAY);
+		assert_eq!(xp_allowance(&pet, NOW + 10 * DAY), XP_ALLOWANCE_MAX);
+
+		// Experience comes out of the allowance, and only as much as it holds.
+		let at = NOW + SECONDS_PER_XP * 25 + 7;
+		assert_eq!(gain_xp(&mut pet, TRAIN_XP, at).0, 25);
+		assert_eq!((pet.xp, xp_allowance(&pet, at)), (185, 0));
+		// The seconds toward the next point are kept.
+		assert_eq!(xp_allowance(&pet, at + SECONDS_PER_XP - 7), 1);
+
+		// A full allowance refills from when it is spent, not from when it filled.
+		let later = NOW + 10 * DAY;
+		assert_eq!(gain_xp(&mut pet, PLAY_XP, later).0, PLAY_XP);
+		assert_eq!(xp_allowance(&pet, later), XP_ALLOWANCE_MAX - PLAY_XP);
+		assert_eq!(xp_allowance(&pet, later + DAY), XP_ALLOWANCE_MAX);
+	}
+
+	#[test]
+	fn fullness_and_happiness_fall_by_one_every_step_however_often_the_pet_is_seen() {
+		let pet = pet(NOW);
+		assert_eq!(decayed(&pet, NOW + 8 * 60 * 60), (MAX_STAT - 14_400, MAX_STAT - 14_400));
+		// Written every second, the pet still loses one every two seconds.
+		let mut seen = pet.clone();
+		for second in 1..=101 {
+			seen = living_pet(Some(seen), NOW + second).expect("living");
+		}
+		assert_eq!((seen.fullness, seen.updated), (MAX_STAT - 50, NOW + 100));
+		assert_eq!(decayed(&seen, NOW + 102).0, MAX_STAT - 51);
+		// Empty after two and a third days, gone a day later.
+		let empty_at = NOW + MAX_STAT * DECAY_SECONDS;
+		assert_eq!(view(&pet, empty_at).mood, Mood::Starving);
+		assert_eq!(view(&pet, empty_at + RUN_AWAY_AFTER - 1).mood, Mood::Starving);
+		assert_eq!(view(&pet, empty_at + RUN_AWAY_AFTER).mood, Mood::RanAway);
 	}
 }

@@ -322,6 +322,20 @@ fn train(world: &mut World, pet: &str, owner: &str, skill: Skill) -> Result<Ledg
 	world.execute(&call, &pet_ix(pet, owner, &PetIx::Train { skill }))
 }
 
+/// Wait until the pet may train, keeping it happy: what the care earns comes
+/// out of the allowance, so this may take more than one rest.
+fn get_ready(world: &mut World, pet: &str, shop: &str, owner: &str) {
+	loop {
+		cheer_up(world, pet, shop, owner);
+		let ready_at = pet_of(world, pet, owner).train_ready_at;
+		let now = world.time_millis as u64 / 1000;
+		if ready_at <= now {
+			return;
+		}
+		world.advance(((ready_at - now) * 1000) as i64);
+	}
+}
+
 /// Feed and play until the pet is happy, with both stats at 75% or more.
 fn cheer_up(world: &mut World, pet: &str, shop: &str, owner: &str) {
 	loop {
@@ -356,12 +370,12 @@ fn a_pet_lives_in_its_owners_account() {
 	assert_eq!((view.level, view.xp, view.next_level_xp, view.skill_cap), (1, 0, 50, 5));
 	assert_eq!(view.skills, keeta_pet::Skills::default());
 
-	// Time passes: the call's time drives decay. Twenty minutes later the pet is
+	// Time passes: the call's time drives decay. Fourteen hours later the pet is
 	// hungry.
-	world.advance(20 * 60 * 1000);
+	world.advance(14 * 60 * 60 * 1000);
 	let view = pet_of(&world, &pet, &bob);
 	assert_eq!(view.mood, Mood::Hungry);
-	assert_eq!(view.fullness, 50_000 - 20 * 60 * keeta_pet::HUNGER_PER_SECOND);
+	assert_eq!(view.fullness, 50_000 - 14 * 60 * 60 / keeta_pet::DECAY_SECONDS);
 
 	// Bob can only reach his own pet: alice's account is not his to write.
 	let call = world.call(&bob);
@@ -442,7 +456,10 @@ fn a_starved_pet_runs_away() {
 	let (mut world, pet, _shop) = pet_world(5);
 	let bob = world.bob.clone();
 	adopt(&mut world, &pet, &bob, "Smoke");
-	world.advance(5 * 60 * 60 * 1000);
+	// Half full, it is empty after 100,000 seconds, and leaves a day later.
+	world.advance(50 * 60 * 60 * 1000);
+	assert_eq!(pet_of(&world, &pet, &bob).mood, Mood::Starving);
+	world.advance(2 * 60 * 60 * 1000);
 	assert_eq!(pet_of(&world, &pet, &bob).mood, Mood::RanAway);
 
 	let call = world.call(&bob);
@@ -543,7 +560,7 @@ fn a_pet_trains_when_fed_cheerful_and_rested() {
 
 	// Too hungry, or too bored, it will not train.
 	while pet_of(&world, &pet, &bob).fullness >= keeta_pet::TRAIN_MIN_FULLNESS {
-		world.advance(60 * 1000);
+		world.advance(10 * 60 * 1000);
 	}
 	let message = contract_error(train(&mut world, &pet, &bob, Skill::Agility));
 	assert_eq!(message, "your pet is too hungry to train");
@@ -552,7 +569,7 @@ fn a_pet_trains_when_fed_cheerful_and_rested() {
 		if view.fullness < 40_000 {
 			feed(&mut world, &pet, &shop, &bob);
 		} else if view.happiness >= keeta_pet::TRAIN_MIN_HAPPINESS {
-			world.advance(60 * 1000);
+			world.advance(10 * 60 * 1000);
 		} else {
 			break;
 		}
@@ -569,12 +586,11 @@ fn a_skill_grows_only_as_far_as_the_pets_level_allows() {
 
 	// Train strength alone, keeping the pet happy, until it reaches the cap its level sets.
 	let message = loop {
-		cheer_up(&mut world, &pet, &shop, &bob);
+		get_ready(&mut world, &pet, &shop, &bob);
 		let view = pet_of(&world, &pet, &bob);
 		assert!(view.skills.strength <= view.skill_cap, "{view:?}");
-		match train(&mut world, &pet, &bob, Skill::Strength) {
-			Ok(_) => world.advance(60 * 1000),
-			Err(error) => break contract_error(Err::<(), _>(error)),
+		if let Err(error) = train(&mut world, &pet, &bob, Skill::Strength) {
+			break contract_error(Err::<(), _>(error));
 		}
 	};
 	let view = pet_of(&world, &pet, &bob);
@@ -585,12 +601,10 @@ fn a_skill_grows_only_as_far_as_the_pets_level_allows() {
 	train(&mut world, &pet, &bob, Skill::Agility).expect("train another skill");
 	let level = view.level;
 	while pet_of(&world, &pet, &bob).level == level {
-		world.advance(60 * 1000);
-		cheer_up(&mut world, &pet, &shop, &bob);
+		get_ready(&mut world, &pet, &shop, &bob);
 		train(&mut world, &pet, &bob, Skill::Agility).expect("train agility");
 	}
-	world.advance(60 * 1000);
-	cheer_up(&mut world, &pet, &shop, &bob);
+	get_ready(&mut world, &pet, &shop, &bob);
 	train(&mut world, &pet, &bob, Skill::Strength).expect("train strength at the new level");
 	let view = pet_of(&world, &pet, &bob);
 	assert!(view.skills.strength > keeta_pet::skill_cap(level), "{view:?}");
@@ -614,4 +628,48 @@ fn every_pets_level_and_skills_are_in_the_view() {
 		.map(|view| (view.name.as_str(), view.owner, view.level, view.xp, view.skills.agility))
 		.collect();
 	assert_eq!(shown, [("Biscuit", addr(&alice), 1, 30, 1), ("Pixel", addr(&bob), 2, 50, 0)]);
+}
+
+#[test]
+fn a_pet_earns_at_most_a_days_experience_a_day() {
+	let (mut world, pet, shop) = pet_world(500);
+	let bob = world.bob.clone();
+	adopt(&mut world, &pet, &bob, "Pixel");
+
+	// A new pet starts with a day's allowance, and caring for it spends it.
+	assert_eq!(pet_of(&world, &pet, &bob).xp_allowance, keeta_pet::XP_PER_DAY);
+	loop {
+		let view = pet_of(&world, &pet, &bob);
+		if view.xp_allowance == 0 {
+			break;
+		}
+		if view.fullness < 30_000 {
+			feed(&mut world, &pet, &shop, &bob);
+		} else {
+			play(&mut world, &pet, &bob);
+		}
+	}
+	let before = pet_of(&world, &pet, &bob);
+	assert_eq!(before.xp, keeta_pet::XP_PER_DAY);
+
+	// Past it, a game still counts and cheers the pet up, but earns nothing.
+	let played = play(&mut world, &pet, &bob);
+	assert_eq!(played.attribute("xp"), Some("0"));
+	let after = pet_of(&world, &pet, &bob);
+	assert_eq!((after.xp, after.plays), (before.xp, before.plays + 1));
+
+	// Training waits for the allowance to hold a session's experience.
+	let message = contract_error(train(&mut world, &pet, &bob, Skill::Smarts));
+	assert!(
+		message.starts_with("your pet has earned all the experience it can for now; it can train again in ")
+			&& message.ends_with(" minutes"),
+		"{message}"
+	);
+
+	// A day later it has earned a day's experience back.
+	world.advance(24 * 60 * 60 * 1000);
+	assert_eq!(pet_of(&world, &pet, &bob).xp_allowance, keeta_pet::XP_PER_DAY);
+	cheer_up(&mut world, &pet, &shop, &bob);
+	let trained = train(&mut world, &pet, &bob, Skill::Smarts).expect("train");
+	assert_eq!(trained.attribute("level_up"), Some("false"));
 }

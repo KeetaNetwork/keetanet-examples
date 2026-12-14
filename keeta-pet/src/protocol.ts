@@ -31,8 +31,11 @@ export interface PetView {
 	/** How far each skill can grow at this level */
 	skill_cap: number
 	trainings: number
-	/** When the pet may train next, in seconds */
+	/** When the pet may train next, in seconds: rested, with the allowance for a session */
 	train_ready_at: number
+	/** The experience the pet may still earn, and when its allowance is full (in the past when it is) */
+	xp_allowance: number
+	xp_allowance_full_at: number
 }
 
 /** WUSD: the test stablecoin meals are paid in. */

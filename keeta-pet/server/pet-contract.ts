@@ -32,8 +32,11 @@ export interface PetView {
 	/** How far each skill can grow at this level */
 	skill_cap: number
 	trainings: number
-	/** When the pet may train next, in seconds */
+	/** When the pet may train next, in seconds: rested, with the allowance for a session */
 	train_ready_at: number
+	/** The experience the pet may still earn, and when its allowance is full (in the past when it is) */
+	xp_allowance: number
+	xp_allowance_full_at: number
 }
 
 /** An account as contracts see it: the key type byte and public key, zero-padded to 34 bytes. */
@@ -186,7 +189,7 @@ export function decodePets(KeetaNet: KeetaNet, data: Buffer): PetView[] {
 		}
 		const counts = { meals: u64(), plays: u64(), xp: u64(), level: u32(), level_xp: u64(), next_level_xp: u64() };
 		const skills = { strength: u16(), agility: u16(), smarts: u16() };
-		views.push({ ...view, mood, ...counts, skills, skill_cap: u16(), trainings: u64(), train_ready_at: u64() });
+		views.push({ ...view, mood, ...counts, skills, skill_cap: u16(), trainings: u64(), train_ready_at: u64(), xp_allowance: u64(), xp_allowance_full_at: u64() });
 	}
 	return(views);
 }
