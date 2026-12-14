@@ -22,7 +22,7 @@ const network = 'test';
 
 /** On-chain Keeta token addresses for USD and EUR on the test network */
 const KEETA_USD_ASSET = Account.fromPublicKeyString('keeta_any4zllibya6fum3lsoimxmnmeo57nklxlh4c6d6xosfacarfaa3knkiprkmm');
-const KEETA_EUR_ASSET = Account.fromPublicKeyString('keeta_amqsghqea5mv2476c44ahgt7xbawms5z76d7ffbzirkp56t2hn4bahoqljqeg');
+const KEETA_EUR_ASSET = Account.fromPublicKeyString('keeta_amynf3coqyd3m6k6rd32hzwtaydnbfjdga2lq6zkmo7xstx7psyvtqrwrkvxk');
 
 /** $2.00 USD in cents */
 const CONVERSION_AMOUNT = 200n;
