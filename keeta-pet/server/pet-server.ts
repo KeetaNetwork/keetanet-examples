@@ -8,9 +8,8 @@ import { type Account, type Block, type ContractsClient, type ContractsProvider,
 import { CONFIG_ID, type PetAction, SKILLS, type ShopState, actionInstruction, decodePets, decodeShop, initInstruction, openShopInstruction, petsInstruction, restockInstruction, shopInfoInstruction } from './pet-contract';
 
 // The pet server: the dApp's backend, on the test network (or the representatives KEETA_TEST_REPS names on its ID).
-// It sets up the game: WUSD, a permissioned test stablecoin (only accounts its issuer grants
-// ACCESS may hold it), the shop contract that sells meals for WUSD, and the pet contract, which buys each meal from the
-// shop when a player feeds their pet. Then it reads pets, hands out KTA and WUSD, and prepares each player's call block.
+// It sets up the game: WUSD, a test stablecoin, the shop contract that sells meals for WUSD, and the pet contract,
+// which buys each meal from the shop when a player feeds their pet. Then it reads pets, hands out KTA and WUSD, and prepares each player's call block.
 // It is not the sequencer: that is a service of its own (the anchor SDK's `keeta-contract serve`), which orders calls to
 // any contract that names it and charges each call its fee. This server only reads that fee from the sequencer's
 // metadata, to put it in the block. A player's call is a block the player signs in the wallet (keeta_signBlocks),
@@ -266,19 +265,20 @@ async function main(): Promise<void> {
 	const stored = existsSync(deploymentPath) ? record(readJSONFile(deploymentPath)) : {};
 	const saved = (name: string): string | undefined => stored['network'] === networkID && typeof stored[name] === 'string' ? stored[name] : undefined;
 
-	// WUSD: a token whose holders need ACCESS from its issuer (its default permission grants nothing), as a regulated
-	// stablecoin's would. The issuer holds the supply.
+	// WUSD: a token any account may hold (its default permission grants ACCESS). The issuer holds the supply.
+	const wusdInfo = {
+		name: 'WUSD',
+		description: 'Wrapped USD: a test stablecoin for Keeta Pet',
+		metadata: Buffer.from(JSON.stringify({ decimalPlaces: WUSD_DECIMALS })).toString('base64'),
+		defaultPermission: new Permissions(['ACCESS'])
+	};
 	let wusdAddress = saved('wusd');
-	if (wusdAddress === undefined || (await reps.getAccountInfo(wusdAddress)).info.name !== 'WUSD') {
+	const existing = wusdAddress === undefined ? undefined : (await reps.getAccountInfo(Account.fromPublicKeyString(wusdAddress).assertKeyType(Account.AccountKeyAlgorithm.TOKEN))).info;
+	if (wusdAddress === undefined || existing?.name !== 'WUSD') {
 		log('creating WUSD');
 		const token = (await issuerClient.generateIdentifier(Account.AccountKeyAlgorithm.TOKEN)).account;
 		const builder = issuerClient.initBuilder();
-		builder.setInfo({
-			name: 'WUSD',
-			description: 'Wrapped USD: a test stablecoin for Keeta Pet',
-			metadata: Buffer.from(JSON.stringify({ decimalPlaces: WUSD_DECIMALS })).toString('base64'),
-			defaultPermission: new Permissions([])
-		}, { account: token });
+		builder.setInfo(wusdInfo, { account: token });
 		// Minted into the token's own account, then (once that is published) sent from it to the issuer.
 		builder.modifyTokenSupply(WUSD_SUPPLY, { account: token });
 		await issuerClient.publishBuilder(builder);
@@ -286,13 +286,13 @@ async function main(): Promise<void> {
 		wusdAddress = token.publicKeyString.get();
 	}
 	const wusd = Account.fromPublicKeyString(wusdAddress).assertKeyType(Account.AccountKeyAlgorithm.TOKEN);
-	const hasAccess = async (account: Account): Promise<boolean> => (await reps.listACLsByPrincipal(account, [wusd])).some(row => row.entity.comparePublicKey(wusd) && row.permissions.has(['ACCESS']));
-	const grantAccess = async (account: Account, label: string): Promise<void> => {
-		if (!await hasAccess(account)) {
-			log(`granting the ${label} ${account.publicKeyString.get()} ACCESS to WUSD`);
-			await issuerClient.updatePermissions(account, new Permissions(['ACCESS']), undefined, Block.AdjustMethod.ADD, { account: wusd });
-		}
-	};
+	// A WUSD made when only accounts its issuer granted ACCESS could hold it: let every account hold it.
+	if (existing?.name === 'WUSD' && existing.defaultPermission?.has(['ACCESS']) !== true) {
+		log('letting every account hold WUSD');
+		const builder = issuerClient.initBuilder();
+		builder.setInfo(wusdInfo, { account: wusd });
+		await issuerClient.publishBuilder(builder);
+	}
 
 	// The shop, and the pet that buys from it, unless this network already has them as built.
 	const deployed = async (address: string | undefined, checksum: string): Promise<boolean> => address !== undefined && (await operatorContracts.getContract(address).catch(() => null))?.codeHash === checksum;
@@ -308,7 +308,6 @@ async function main(): Promise<void> {
 		shopChanged = true;
 	}
 	const shopContract = shop ?? '';
-	await grantAccess(Account.fromPublicKeyString(shopContract), 'shop');
 	log(`shop contract ${shopContract}`);
 
 	const program = readFileSync(PET_PROGRAM);
@@ -322,7 +321,6 @@ async function main(): Promise<void> {
 		log(`initialized with gas ${initialized.gasUsed}`);
 	}
 	const petContract = contract ?? '';
-	await grantAccess(Account.fromPublicKeyString(petContract), 'pet contract');
 	log(`pet contract ${petContract}`);
 	const deployment: Deployment = { network: networkID, wusd: wusdAddress, shop: shopContract, shopChecksum, contract: petContract, checksum, mealPrice: MEAL_PRICE.toString() };
 	writeFileSync(deploymentPath, JSON.stringify(deployment, null, '\t'));
@@ -396,22 +394,21 @@ async function main(): Promise<void> {
 			const sent = await topUp(account, 'player', PLAYER_KTA);
 			return({ sent: sent ? PLAYER_KTA : 0n, balance: await reps.getBalance(account, baseToken) });
 		},
-		// WUSD for a player's meals: the issuer grants the player ACCESS (WUSD's holders need it), then sends some.
+		// WUSD for a player's meals, from its issuer.
 		'POST /pet/wusd': async body => {
 			const account = accountIn(body);
-			await grantAccess(account, 'player');
 			let sent = 0n;
 			if (await reps.getBalance(account, wusd) < MEAL_PRICE * 4n) {
 				log(`sending the player ${account.publicKeyString.get()} WUSD`);
 				await issuerClient.send(account, WUSD_FAUCET_AMOUNT, wusd);
 				sent = WUSD_FAUCET_AMOUNT;
 			}
-			return({ sent, balance: await reps.getBalance(account, wusd), access: true });
+			return({ sent, balance: await reps.getBalance(account, wusd) });
 		},
-		// Whether an account may hold WUSD, and how much it has.
+		// What an account holds of WUSD and KTA.
 		'POST /pet/wallet': async body => {
 			const account = accountIn(body);
-			return({ access: await hasAccess(account), wusd: await reps.getBalance(account, wusd), kta: await reps.getBalance(account, baseToken) });
+			return({ wusd: await reps.getBalance(account, wusd), kta: await reps.getBalance(account, baseToken) });
 		},
 		// Builds the player's block for a pet action: the food money (to feed), the sequencer's fee, then the call. The
 		// wallet signs it with keeta_signBlocks; nothing is signed or published here. A dry run first, so a call the
@@ -431,9 +428,6 @@ async function main(): Promise<void> {
 			if ('feed' in action) {
 				await restock();
 				const { price } = await shopState();
-				if (!await hasAccess(account)) {
-					throw(new UserError('You may not hold WUSD yet: get some with "Get WUSD", and its issuer grants you ACCESS.'));
-				}
 				if (await reps.getBalance(account, wusd) < price) {
 					throw(new UserError(`A meal costs ${price} atomic WUSD, more than you have: get some with "Get WUSD".`));
 				}

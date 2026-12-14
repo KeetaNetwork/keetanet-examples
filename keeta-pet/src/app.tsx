@@ -26,7 +26,6 @@ import {
 	receipts,
 	start,
 	wrongNetwork,
-	wusdAccess,
 	wusdBalance
 } from './state';
 
@@ -164,9 +163,7 @@ function Header() {
 			</div>
 			<div class="flex flex-wrap items-center gap-3 text-sm text-text-secondary">
 				{owner && balance.value && <span>{formatAtomic(balance.value.atomicAmount, balance.value.decimalPlaces, 4)} KTA</span>}
-				{owner && wusdBalance.value !== undefined && <span title={wusdAccess.value ? 'You may hold WUSD' : 'You may not hold WUSD yet: its issuer has not granted you ACCESS'}>
-					{wusdAmount(wusdBalance.value)} WUSD{wusdAccess.value ? '' : ' (no access)'}
-				</span>}
+				{owner && wusdBalance.value !== undefined && <span>{wusdAmount(wusdBalance.value)} WUSD</span>}
 				{owner && <Button loading={funding.value} onClick={getTokens}>Get KTA</Button>}
 				{owner && <Button loading={fundingWUSD.value} onClick={getWUSD}>Get WUSD</Button>}
 				{owner
@@ -342,7 +339,7 @@ function PetHome({ view }: { view: PetView }) {
 	const animation = useAnimation();
 	const working = busy.value !== undefined;
 	const price = info.value?.mealPrice;
-	const canPay = wusdAccess.value === true && price !== undefined && (wusdBalance.value ?? 0n) >= BigInt(price);
+	const canPay = price !== undefined && (wusdBalance.value ?? 0n) >= BigInt(price);
 	return(<div class="flex flex-col gap-6">
 		<div class="flex flex-col items-center gap-2">
 			<div class="relative flex h-60 items-end justify-center">
@@ -373,7 +370,7 @@ function PetHome({ view }: { view: PetView }) {
 		</div>
 		<Muted small>A meal earns 10 XP (nothing when it is already full), a game 20 and a training session 30.</Muted>
 		{!canPay && <Muted>
-			Meals are paid in WUSD, a permissioned token: only accounts its issuer grants ACCESS may hold it. Use "Get WUSD" to be granted it and receive some.
+			Meals are paid in WUSD, a test stablecoin. Use "Get WUSD" to receive some.
 		</Muted>}
 		<div class="border-t border-border-subtle pt-5">
 			<Skills view={view} />
@@ -564,7 +561,7 @@ function Contract() {
 			<dd class="text-right"><ExplorerLink address={details.contract} kind="storage" /></dd>
 			<dt class="text-text-secondary">Shop contract</dt>
 			<dd class="text-right"><ExplorerLink address={details.shop} kind="storage" /></dd>
-			<dt class="text-text-secondary">WUSD (permissioned)</dt>
+			<dt class="text-text-secondary">WUSD</dt>
 			<dd class="text-right"><ExplorerLink address={details.wusd.token} kind="token" /></dd>
 			<dt class="text-text-secondary">Sequencer</dt>
 			<dd class="text-right"><ExplorerLink address={details.sequencer} /></dd>

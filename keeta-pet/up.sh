@@ -96,8 +96,8 @@ Everything is running:
   shop contract  $(field shop)
   WUSD           $(field wusd)
 
-In the game: connect Keeta Wallet (on the test network), "Get KTA" for fees and "Get WUSD" for meals (its issuer grants
-your account ACCESS first: WUSD is permissioned), adopt a pet, feed it, play and train it, and climb the scoreboard.
+In the game: connect Keeta Wallet (on the test network), "Get KTA" for fees and "Get WUSD" for meals, adopt a pet, feed
+it, play and train it, and climb the scoreboard.
 The sequencer pays the representatives' fees for contract calls; your wallet pays them in KTA for its own transfers.
 Logs: $LOGS
 

@@ -35,7 +35,7 @@ export interface PetView {
 	train_ready_at: number
 }
 
-/** WUSD: the test stablecoin meals are paid in. Its holders need ACCESS from its issuer. */
+/** WUSD: the test stablecoin meals are paid in. */
 export interface TokenInfo {
 	token: string
 	symbol: string
@@ -203,21 +203,21 @@ export class PetSequencer {
 		return(BigInt(typeof balance === 'string' ? balance : '0'));
 	}
 
-	// WUSD for `account`'s meals: its issuer grants the account ACCESS, then sends some. What it holds afterwards.
+	// WUSD for `account`'s meals, from its issuer; what it holds afterwards.
 	async wusd(account: string): Promise<bigint> {
 		const answer = await this.#request('/pet/wusd', { account });
 		const balance = isRecord(answer) ? answer['balance'] : undefined;
 		return(BigInt(typeof balance === 'string' ? balance : '0'));
 	}
 
-	// Whether `account` may hold WUSD, and its WUSD and KTA.
-	async wallet(account: string): Promise<{ access: boolean; wusd: bigint; kta: bigint }> {
+	// What `account` holds of WUSD and KTA.
+	async wallet(account: string): Promise<{ wusd: bigint; kta: bigint }> {
 		const answer = await this.#request('/pet/wallet', { account });
 		const amount = (name: string): bigint => {
 			const value = isRecord(answer) ? answer[name] : undefined;
 			return(BigInt(typeof value === 'string' ? value : '0'));
 		};
-		return({ access: isRecord(answer) && answer['access'] === true, wusd: amount('wusd'), kta: amount('kta') });
+		return({ wusd: amount('wusd'), kta: amount('kta') });
 	}
 
 	// Runs one pet action through the wallet. Each step follows the previous one; nothing is retried.

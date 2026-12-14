@@ -3,8 +3,7 @@ import type { BlockJSONOperations } from '@keetanetwork/keetanet-client/lib/bloc
 import { type PetAction, type PetWallet, PetSequencer } from '../src/protocol';
 
 // Plays the game end to end against a running pet server, with a throwaway key standing in for the wallet: it signs each block the pet server prepares, as keeta_signBlocks does once the player approves. Feeding
-// needs WUSD, a permissioned token: the player cannot feed until its issuer grants them ACCESS; then the meal's WUSD
-// goes to the pet contract, which pays the shop contract and buys the meal from it. Training raises a skill and earns
+// pays the meal's WUSD to the pet contract, which pays the shop contract and buys the meal from it. Training raises a skill and earns
 // experience, then the pet rests, and every pet's level and skills are on the scoreboard.
 // Then checks that the representatives, not only the pet server's dry run, refuse what the contract does not allow,
 // and that a signed call cannot be changed or spent twice. If the sequencer charges a fee, every action costs the
@@ -73,9 +72,9 @@ async function main(): Promise<void> {
 
 	await play({ adopt: { name: 'Smoke' }});
 
-	// WUSD is permissioned: until its issuer grants the player ACCESS, the player cannot hold it, so cannot feed.
-	await refused('feeding without WUSD access', async () => await post('/pet/prepare', { account: address, action: { feed: {}}}), /may not hold WUSD/iu);
-	log('player WUSD', (await sequencer.wusd(address)).toString(), 'access', (await sequencer.wallet(address)).access);
+	// Without WUSD the player cannot feed, and the pet server says so before the wallet opens.
+	await refused('feeding without WUSD', async () => await post('/pet/prepare', { account: address, action: { feed: {}}}), /more than you have/iu);
+	log('player WUSD', (await sequencer.wusd(address)).toString());
 	const shopBefore = await reps.getBalance(info.shop, wusd);
 
 	await play({ feed: {}});

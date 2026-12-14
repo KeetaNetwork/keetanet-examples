@@ -407,13 +407,6 @@ fn a_pet_buys_its_meals_from_the_shop() {
 	assert_eq!(view.meals, 1);
 	assert!(view.fullness > 79_000 && view.fullness <= 80_000, "{}", view.fullness);
 
-	// WUSD is permissioned: once its issuer takes the pet's ACCESS away, the pet cannot pay the shop, and the call fails.
-	world.host.set_access(&pet, &wusd(), false);
-	let call = world.call(&bob).with_funds([Fund::new(wusd(), 10u32)]);
-	let result = world.execute(&call, &feed_ix(&pet, &shop, &bob));
-	assert!(result.is_err(), "fed without ACCESS");
-	world.host.set_access(&pet, &wusd(), true);
-
 	// People buy from the shop too, attaching the price to their own call.
 	let shop_only = vec![AccountMeta::writable(&shop, keeta_pet_shop::shop_id())];
 	let call = world.call(&alice).with_funds([Fund::new(wusd(), 20u32)]);
@@ -474,25 +467,18 @@ fn contract_sends_follow_the_ledgers_permissions() {
 		Instruction::new(&shop, accounts, data(&ShopIx::Withdraw { to: addr(to) }))
 	};
 
-	// The token's admin has not let bob hold it: the contract cannot send
-	// it to him, and the whole call fails.
-	world.host.set_access(&bob, &token, false);
-	let call = world.call(&alice);
-	let message = ledger_error(world.execute(&call, &withdraw(&bob)));
-	assert!(message.contains("has no ACCESS"), "{message}");
-	assert_eq!(world.balance(&shop, &token), big(10));
-
-	// Nor into a storage account that does not let it hold tokens.
+	// The contract cannot send into a storage account that does not let it
+	// hold tokens, and the whole call fails.
 	let vault = generate_identifier_ref(7, KeyPairType::STORAGE, 0).to_string();
 	let call = world.call(&alice);
 	let message = ledger_error(world.execute(&call, &withdraw(&vault)));
 	assert!(message.contains("does not let"), "{message}");
+	assert_eq!(world.balance(&shop, &token), big(10));
 
-	world.host.set_access(&bob, &token, true);
 	let call = world.call(&alice);
 	world
 		.execute(&call, &withdraw(&bob))
-		.expect("withdraw once bob may hold the token");
+		.expect("withdraw to bob");
 	assert_eq!(world.balance(&bob, &token), big(10_000));
 	assert_eq!(world.balance(&shop, &token), big(0));
 }

@@ -5,8 +5,7 @@ test network, whose representatives run the contracts and vote on what they did.
 skills. It earns experience and levels up, and every pet on the contract is ranked on a scoreboard. Its fullness and
 happiness fall with time, and a pet left starving for two hours runs away.
 
-Meals come from a shop, a second contract: they cost 1.50 WUSD, a test stablecoin whose holders need ACCESS from its
-issuer (a permissioned token). When you feed your pet, the pet contract pays the shop contract and calls it to buy the
+Meals come from a shop, a second contract: they cost 1.50 WUSD, a test stablecoin. When you feed your pet, the pet contract pays the shop contract and calls it to buy the
 meal, in the same atomic call. The network charges KTA: the representatives' fees for every vote (the sequencer pays
 them for contract calls), and deploys by the size of their code.
 
@@ -103,18 +102,16 @@ Everything with a seed lives outside the repository. In `~/.local/state/keeta-pe
 all of it from the operator:
 
 1. It sends KTA to WUSD's issuer and to the sequencer, for their fees.
-2. The issuer creates WUSD, with 6 decimal places and no default permission (only accounts it grants ACCESS may hold
-   it), and mints a million to itself.
+2. The issuer creates WUSD, with 6 decimal places and a default permission of ACCESS (any account may hold it), and
+   mints a million to itself.
 3. The operator deploys the shop contract naming the sequencer, and opens it: meals at 1.50 WUSD, a thousand in stock
-   (it restocks when it runs low). The issuer grants the shop ACCESS.
-4. The operator deploys the pet contract and initializes it, naming the shop (which makes the operator its admin). The
-   issuer grants the pet contract ACCESS too, so it can take a player's WUSD and pay the shop.
+   (it restocks when it runs low).
+4. The operator deploys the pet contract and initializes it, naming the shop (which makes the operator its admin).
 
 Pets live on the ledger, so they survive restarts of both servers; a new sequencer account, or a new build of either
 contract, means new contracts.
 
-In the dApp, **Get KTA** sends you 0.5 KTA from the operator, for fees, and **Get WUSD** has the issuer grant your
-account ACCESS to WUSD and send you 25.
+In the dApp, **Get KTA** sends you 0.5 KTA from the operator, for fees, and **Get WUSD** has the issuer send you 25.
 
 ## Test it
 
@@ -200,6 +197,3 @@ call from touching another's pet. The scoreboard is a read-only view over every 
   SEND of the meal's WUSD; the shop counts the payment by its balance and sells. If the shop refuses (the wrong token or
   amount, no stock), the pet's whole call fails, and the player's WUSD goes back. The sequencer adds an ordering on the
   shop's chain too, as the ledger requires for a call that lists another contract's state.
-- **WUSD is permissioned.** Its holders need ACCESS from its issuer, contracts included: the pet cannot take a player's
-  WUSD or pay the shop without it, and a player without it cannot feed (the pet server says so before the wallet
-  opens). Contracts' SENDs follow the same ledger rules as signed ones.

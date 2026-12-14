@@ -23,7 +23,7 @@
 //! use its [`Instruction`] and [`shop_id`].
 //!
 //! Exercises: being invoked by another contract, payment between contracts,
-//! `balance`, `send` with a permissioned token, and return data.
+//! `balance`, `send`, and return data.
 
 use borsh::{BorshDeserialize, BorshSerialize};
 #[cfg(not(feature = "no-entrypoint"))]

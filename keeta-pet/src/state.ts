@@ -30,9 +30,8 @@ export const infoError = signal<string | undefined>(undefined);
 export const pet = signal<PetView | null | undefined>(undefined);
 export const pets = signal<PetView[]>([]);
 export const balance = signal<KeetaTokenBalance | undefined>(undefined);
-// WUSD, which meals are paid in: what the player holds, and whether its issuer has granted them ACCESS to hold it.
+// WUSD, which meals are paid in: what the player holds.
 export const wusdBalance = signal<bigint | undefined>(undefined);
-export const wusdAccess = signal<boolean | undefined>(undefined);
 export const busy = signal<Busy | undefined>(undefined);
 export const receipts = signal<Receipt[]>([]);
 export const notice = signal<{ tone: 'error' | 'info'; text: string } | undefined>(undefined);
@@ -83,7 +82,6 @@ async function refreshBalance(): Promise<void> {
 	if (!client || !owner || locked.value || wrongNetwork.value) {
 		balance.value = undefined;
 		wusdBalance.value = undefined;
-		wusdAccess.value = undefined;
 		return;
 	}
 	try {
@@ -92,12 +90,9 @@ async function refreshBalance(): Promise<void> {
 		balance.value = undefined;
 	}
 	try {
-		const held = await sequencer.wallet(owner);
-		wusdBalance.value = held.wusd;
-		wusdAccess.value = held.access;
+		wusdBalance.value = (await sequencer.wallet(owner)).wusd;
 	} catch {
 		wusdBalance.value = undefined;
-		wusdAccess.value = undefined;
 	}
 }
 
@@ -222,7 +217,7 @@ export async function getTokens(): Promise<void> {
 	}
 }
 
-// WUSD for meals: its issuer grants the player ACCESS to hold it, then sends some.
+// WUSD for meals, from its issuer.
 export const fundingWUSD = signal(false);
 export async function getWUSD(): Promise<void> {
 	const owner = account.value;
@@ -234,7 +229,7 @@ export async function getWUSD(): Promise<void> {
 	try {
 		await sequencer.wusd(owner);
 		await refreshBalance();
-		notice.value = { tone: 'info', text: 'The WUSD issuer granted your account ACCESS to WUSD, and sent you some.' };
+		notice.value = { tone: 'info', text: 'The WUSD issuer sent you some WUSD.' };
 	} catch (error) {
 		notice.value = { tone: 'error', text: describeError(error) };
 	} finally {
