@@ -1,0 +1,35 @@
+{
+	"name": "keeta-pet",
+	"version": "0.1.0",
+	"private": true,
+	"author": "Keeta Token Genesis LLC",
+	"license": "MIT",
+	"type": "module",
+	"description": "A virtual pet run by Keeta smart contracts, played through Keeta Wallet",
+	"scripts": {
+		"eslint": "eslint",
+		"tsc": "tsc",
+		"vite": "vite"
+	},
+	"dependencies": {
+		"@keetanetwork/wallet-sdk": "0.1.1",
+		"@preact/signals": "2.11.4",
+		"preact": "10.29.7"
+	},
+	"devDependencies": {
+		"@keetanetwork/anchor": "0.1.3",
+		"@keetanetwork/eslint-config-typescript": "1.4.10",
+		"@keetanetwork/keetanet-client": "0.19.10",
+		"@preact/preset-vite": "2.10.6",
+		"@tailwindcss/vite": "4.3.5",
+		"@types/node": "24.0.10",
+		"@vitejs/plugin-basic-ssl": "2.3.0",
+		"tailwindcss": "4.3.5",
+		"tsx": "4.23.15",
+		"typescript": "5.6.3",
+		"vite": "8.4.1"
+	},
+	"engines": {
+		"node": "24.14.1"
+	}
+}

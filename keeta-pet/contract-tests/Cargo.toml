@@ -1,0 +1,23 @@
+# The pet and shop contracts, built for the engine's sBPF target and run by
+# the engine as a representative runs them. Not part of the contracts'
+# workspace: the engine is a host dependency, which the contracts' build
+# must not fetch.
+[package]
+name = "keeta-pet-contract-tests"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dev-dependencies]
+keetanetwork-contract-engine = { git = "https://github.com/KeetaNetwork/node-rs", rev = "0869f748b2a05bcf8f59876279ea19095f608275" }
+keetanetwork-account = { git = "https://github.com/KeetaNetwork/node-rs", rev = "0869f748b2a05bcf8f59876279ea19095f608275" }
+keetanetwork-block = { git = "https://github.com/KeetaNetwork/node-rs", rev = "0869f748b2a05bcf8f59876279ea19095f608275", features = ["std", "rasn", "testing"] }
+num-bigint = "0.4"
+borsh = "1"
+# Built for the host too: the tests use the contracts' own instruction and
+# state types, and their account-naming helpers.
+keeta-pet = { path = "../contracts/keeta-pet" }
+keeta-pet-shop = { path = "../contracts/keeta-pet-shop" }

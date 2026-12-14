@@ -1,0 +1,5 @@
+/node_modules
+/build
+/.vite
+/contracts/target
+/contract-tests/target
