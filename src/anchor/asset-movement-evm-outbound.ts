@@ -15,7 +15,7 @@
  */
 
 import * as KeetaAnchor from '@keetanetwork/anchor';
-import { debugPrintableObject as DPO, formatDecimals, getFaucetTokens, promptUser } from '../helper.js';
+import { debugPrintableObject as DPO, formatDecimals, getFaucetTokens, parseAmount, promptUser } from '../helper.js';
 import * as util from 'util';
 
 const Account = KeetaAnchor.KeetaNet.lib.Account;
@@ -86,13 +86,11 @@ IMPORTANT: Before running this example:
 
 	// Prompt for amount to send
 	const amountInput = await promptUser(`How much USDC do you want to send? (in USDC, max ${formatDecimals(currentBalance, USDC_DECIMALS)}): `);
-	const amountInUSDC = parseFloat(amountInput);
+	const amountToSend = parseAmount(amountInput, USDC_DECIMALS); // convert to raw amount
 
-	if (isNaN(amountInUSDC) || amountInUSDC <= 0) {
+	if (amountToSend <= 0n) {
 		throw(new Error('Invalid amount. Please enter a positive number.'));
 	}
-
-	const amountToSend = BigInt(Math.floor(amountInUSDC * (10 ** USDC_DECIMALS))); // convert to raw amount
 
 	if (amountToSend > currentBalance) {
 		throw(new Error(`Insufficient balance. You only have ${formatDecimals(currentBalance, USDC_DECIMALS)} USDC`));

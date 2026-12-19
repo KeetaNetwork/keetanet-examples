@@ -146,6 +146,30 @@ export function formatDecimals(amount: bigint, decimals: number): string {
 	return(`${wholePart}.${decimalStr}`);
 }
 
+/**
+ * Helper function to convert a decimal amount typed by a user (e.g. "0.29")
+ * into a raw token amount, without floating point rounding
+ * @param input the amount as text, e.g. "12.5"
+ * @param decimals the number of decimal places the token uses
+ * @returns the raw token amount
+ */
+export function parseAmount(input: string, decimals: number): bigint {
+	const text = input.trim();
+	if (!/^(\d+\.?\d*|\.\d+)$/.test(text)) {
+		throw(new Error(`Invalid amount: "${input}". Enter a number like 12.5`));
+	}
+
+	const [wholePart = '', rawDecimalPart = ''] = text.split('.');
+	const decimalPart = rawDecimalPart.replace(/0+$/, '');
+	if (decimalPart.length > decimals) {
+		throw(new Error(`Invalid amount: "${input}" has more than ${decimals} decimal places`));
+	}
+
+	const whole = BigInt(wholePart || '0') * (10n ** BigInt(decimals));
+	const fraction = BigInt(decimalPart.padEnd(decimals, '0') || '0');
+	return(whole + fraction);
+}
+
 export {
 	debugPrintableObject
 };
