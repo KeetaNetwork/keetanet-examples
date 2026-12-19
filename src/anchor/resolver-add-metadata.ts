@@ -5,6 +5,7 @@
  */
 
 import * as KeetaAnchor from '@keetanetwork/anchor';
+import { getFaucetTokens } from '../helper.js';
 import * as util from 'util';
 
 const Account = KeetaAnchor.KeetaNet.lib.Account;
@@ -19,9 +20,15 @@ async function main() {
 	// Create UserClient for Network and User Account
 	await using userClient = KeetaAnchor.KeetaNet.UserClient.fromNetwork(network, userAccount);
 
+	// Get Tokens from the Faucet to pay the fee for publishing the metadata
+	const faucetRequest = await getFaucetTokens(userAccount, network);
+	if (!faucetRequest) {
+		throw(new Error('Failed to get Faucet Tokens'));
+	}
+
 	const ktaToken = 'keeta_anyiff4v34alvumupagmdyosydeq24lc4def5mrpmmyhx3j6vj2uucckeqn52';
-	const usdcToken = 'keeta_apna75yhhvnv4ei7ape55hndk4yepno7a7i2mhtiwahiygixjcnmvswxhnmnk';
-	const testToken = 'keeta_anlzl53zghnkzjiovw7mb4i7zmovtygeajaffiaidz5sra4ky2vkhojr6urdw';
+	const usdcToken = 'keeta_aosjk5tgpgxr3qazd2abxyhj4srqua5c3xgz4lmgxuyrrwzryiqng4vacgwai';
+	const eurcToken = 'keeta_aogdlknya2kklogum3uwblyeycc6dwtygzu77gdnip2nfsqcfmirvqklrdmes';
 
 	// Set the Anchor Root Metadata
 	await userClient.setInfo({
@@ -32,7 +39,7 @@ async function main() {
 			currencyMap: {
 				'$KTA': ktaToken,
 				'$USDC': usdcToken,
-				'TEST': testToken // Base Sepolia TEST Token
+				'$EURC': eurcToken
 			},
 			services: {
 				fx: {
@@ -40,14 +47,14 @@ async function main() {
 						from: [
 							{
 								currencyCodes: [ktaToken],
-								to: [usdcToken, testToken]
+								to: [usdcToken, eurcToken]
 							},
 							{
 								currencyCodes: [usdcToken],
-								to: [ktaToken, testToken]
+								to: [ktaToken, eurcToken]
 							},
 							{
-								currencyCodes: [testToken],
+								currencyCodes: [eurcToken],
 								to: [ktaToken, usdcToken]
 							}
 						],

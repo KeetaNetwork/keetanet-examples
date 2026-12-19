@@ -16,6 +16,23 @@ const DEBUG = false;
 const logger = DEBUG ? { logger: console } : {};
 const network = 'test';
 
+/**
+ * Summarize the SEND and RECEIVE operations of a swap block
+ */
+function describeSwapOperations(block: InstanceType<typeof KeetaAnchor.KeetaNet.lib.Block>) {
+	const OperationType = KeetaAnchor.KeetaNet.lib.Block.OperationType;
+	return(block.operations.map(function(operation) {
+		switch (operation.type) {
+			case OperationType.SEND:
+				return({ type: 'SEND', to: operation.to.publicKeyString.get(), token: operation.token.publicKeyString.get(), amount: operation.amount });
+			case OperationType.RECEIVE:
+				return({ type: 'RECEIVE', from: operation.from.publicKeyString.get(), token: operation.token.publicKeyString.get(), amount: operation.amount, exact: operation.exact });
+			default:
+				return({ type: OperationType[operation.type] });
+		}
+	}));
+}
+
 async function main() {
 	/**
 	 * Generate a random seed to base the accounts on, these accounts are
@@ -232,11 +249,30 @@ async function main() {
 	const to = { account: quote.account, token: swapRequest.to, amount: BigInt(quote.convertedAmount) };
 	/**
 	 * Create the swap block.
+	 * The block SENDs `from` to the FX provider and RECEIVEs `to` from it, so it can only be
+	 * published together with a block from the FX provider that sends the converted amount.
 	 * This is optional and will be handled by the FX Client automatically
 	 * If the block is not provided, the FX Client will use initial quote request parameters to create one
 	 */
 	const createSwapBlock = await userClient.createSwapRequest({ from, to });
 	await fxQuoteProvider.createExchange(createSwapBlock);
+
+	/**
+	 * The FX provider publishes its own block together with ours.  Its block SENDs the converted
+	 * amount to us and RECEIVEs exactly what our block sends, so neither block can be published alone.
+	 */
+	const OperationType = KeetaAnchor.KeetaNet.lib.Block.OperationType;
+	const liquidityProviderChain = await userClient.client.getChain(liquidityProvider, { depth: 5 });
+	const liquidityProviderSwapBlock = liquidityProviderChain.find(function(block) {
+		return(block.operations.some(function(operation) {
+			return(operation.type === OperationType.SEND && operation.to.comparePublicKey(userAccount) && operation.token.comparePublicKey(token2));
+		}));
+	});
+	if (liquidityProviderSwapBlock === undefined) {
+		throw(new Error('Failed to get the Liquidity Provider swap block'));
+	}
+	console.log(`User Swap Block Operations: ${util.inspect(describeSwapOperations(createSwapBlock), { depth: 4, colors: true })}`);
+	console.log(`Liquidity Provider Swap Block Operations: ${util.inspect(describeSwapOperations(liquidityProviderSwapBlock), { depth: 4, colors: true })}`);
 
 	// Get final balances to compare after swap
 	const finalBalances = await userClient.allBalances();

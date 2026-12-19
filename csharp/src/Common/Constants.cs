@@ -20,12 +20,12 @@ public static class Constants
 
 	public const string MetadataRoot = "keeta_aj5pgcaced3jjixdn7unsybr4bx2v2p22zyhwubggp3i7474dze3ehhc5b4u4";
 
-	/// <summary>Native KTA base token on Keeta testnet (9 decimal places).</summary>
+	/// <summary>Native KTA base token on Keeta testnet (18 decimal places).</summary>
 	public const string BaseTokenAddress = "keeta_anyiff4v34alvumupagmdyosydeq24lc4def5mrpmmyhx3j6vj2uucckeqn52";
 
 	public const string FootprintProviderId = "Footprint";
 
-	public const string KeetaUsdcAsset = "keeta_apna75yhhvnv4ei7ape55hndk4yepno7a7i2mhtiwahiygixjcnmvswxhnmnk";
+	public const string KeetaUsdcAsset = "keeta_aosjk5tgpgxr3qazd2abxyhj4srqua5c3xgz4lmgxuyrrwzryiqng4vacgwai";
 
 	public const string KeetaUsdAsset = "keeta_any4zllibya6fum3lsoimxmnmeo57nklxlh4c6d6xosfacarfaa3knkiprkmm";
 
@@ -39,7 +39,7 @@ public static class Constants
 
 	public const string KeetaTestNetworkLocation = "chain:keeta:1413829460";
 
-	public const string Dev2ProviderId = "DEV2";
+	public const string EvmAnchorProviderId = "evm-anchor";
 
 	/// <summary>Keeta Test Network KYC Root CA — used to verify on-chain KYC certificate chains.</summary>
 	public const string KycRootCaPem = """

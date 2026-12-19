@@ -12,7 +12,7 @@ const logger = DEBUG ? { logger: console } : {};
 const network = 'test';
 
 const BASE_SEPOLIA_CHAIN_ID = 84532n;
-const KEETA_USDC_ASSET = 'keeta_apna75yhhvnv4ei7ape55hndk4yepno7a7i2mhtiwahiygixjcnmvswxhnmnk';
+const KEETA_USDC_ASSET = 'keeta_aosjk5tgpgxr3qazd2abxyhj4srqua5c3xgz4lmgxuyrrwzryiqng4vacgwai';
 
 async function main() {
 	// Generate a random account for this demo
@@ -58,8 +58,8 @@ async function main() {
 		throw(new Error('No Providers found'));
 	}
 
-	// Use the DEV2 provider which does not require KYC
-	const provider = providers.find((p) => p.providerID.toString() === 'DEV2');
+	// Use the Keeta EVM anchor, which does not require KYC
+	const provider = providers.find((p) => p.providerID.toString() === 'evm-anchor');
 	if (!provider) {
 		throw(new Error('Provider is undefined'));
 	}
