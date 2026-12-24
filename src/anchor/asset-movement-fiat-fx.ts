@@ -11,7 +11,7 @@
 
 import * as KeetaAnchor from '@keetanetwork/anchor';
 import { AnchorChaining } from '@keetanetwork/anchor/lib/chaining.js';
-import { debugPrintableObject as DPO, promptUser } from '../helper.js';
+import { debugPrintableObject as DPO, formatDecimals, getTokenDecimals, promptUser } from '../helper.js';
 import * as util from 'util';
 
 const Account = KeetaAnchor.KeetaNet.lib.Account;
@@ -42,9 +42,15 @@ async function main() {
 	console.log(`EUR Token: ${KEETA_EUR_ASSET.publicKeyString.get()}\n`);
 
 	await using userClient = KeetaAnchor.KeetaNet.UserClient.fromNetwork(network, account);
+
+	const usdDecimals = await getTokenDecimals(network, KEETA_USD_ASSET);
+	if (usdDecimals === null) {
+		throw(new Error('Failed to get USD token decimals'));
+	}
+
 	const accountUSDBalance = await userClient.balance(KEETA_USD_ASSET);
 	if (accountUSDBalance < CONVERSION_AMOUNT) {
-		throw(new Error(`Account does not have enough USD to convert. Account has ${accountUSDBalance} USD, but ${CONVERSION_AMOUNT} USD is required`));
+		throw(new Error(`Account does not have enough USD to convert. Account has ${formatDecimals(accountUSDBalance, usdDecimals)} USD, but ${formatDecimals(CONVERSION_AMOUNT, usdDecimals)} USD is required`));
 	}
 
 	const anchorChaining = new AnchorChaining({
