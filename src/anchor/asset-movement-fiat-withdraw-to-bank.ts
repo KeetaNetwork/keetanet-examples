@@ -214,7 +214,7 @@ async function main() {
 			const elapsed = Math.floor((Date.now() - startTime) / 1000);
 			console.log(`\n[${elapsed}s] Status: ${txn.status}`);
 
-			if (txn.status === 'PROCESSING' || txn.status === 'COMPLETED') {
+			if (txn.status === 'PROCESSING' || txn.status === 'COMPLETE') {
 				console.log(`
 ========================================
   WITHDRAWAL PROCESSED SUCCESSFULLY!
